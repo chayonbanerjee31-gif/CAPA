@@ -46,9 +46,10 @@ type doc struct {
 }
 type secret struct{ Salt, Hash string }
 type meta struct {
-	Rev     int64
-	Manager *secret
-	Input   *secret
+	Rev      int64
+	Manager  *secret
+	Input    *secret
+	InputSet bool `json:"inputSet"`
 }
 type session struct {
 	role string
@@ -140,9 +141,15 @@ func open(dir string) (*store, error) {
 			return nil, errors.New("no manager password: build with -ldflags \"-X main.initialPassword=...\" or run once with -set-password")
 		}
 		s.meta.Manager = newSecret(initialPassword)
-		return s, s.saveMeta()
 	}
-	return s, nil
+	// Data entry starts with the same password; once set up, clearing it in Settings stays cleared.
+	if !s.meta.InputSet && initialPassword != "" {
+		if s.meta.Input == nil {
+			s.meta.Input = newSecret(initialPassword)
+		}
+		s.meta.InputSet = true
+	}
+	return s, s.saveMeta()
 }
 func (s *store) saveMeta() error {
 	b, _ := json.Marshal(s.meta)
@@ -342,7 +349,7 @@ func (s *store) routes() http.Handler {
 	}))
 
 	m.HandleFunc("POST /api/login", s.api("", func(_ string, r *http.Request) (any, error) {
-		var q struct{ Password string }
+		var q struct{ Password, As string }
 		if err := body(r, &q); err != nil {
 			return nil, err
 		}
@@ -357,7 +364,10 @@ func (s *store) routes() http.Handler {
 			return nil, bad(429, "wait")
 		}
 		role := ""
-		if s.meta.Manager.ok(q.Password) {
+		// both roles may share a password: the data entry screen then gives data entry rights only
+		if q.As == "input" && s.meta.Input.ok(q.Password) {
+			role = "input"
+		} else if s.meta.Manager.ok(q.Password) {
 			role = "manager"
 		} else if s.meta.Input.ok(q.Password) {
 			role = "input"

@@ -5,7 +5,7 @@ Season-wise garment production app: daily cutting / sewing / washing / finishing
 ## ব্যবহার
 1. Zip-টি একটি folder-এ extract করে `SparrowProduction.exe` চালু করুন। Browser-এ app খুলবে। কালো window-টি খোলা রাখুন।
 2. একই network-এর অন্য PC বা phone থেকে কালো window-তে দেখানো `http://…:8787` ঠিকানায় যান। Windows Firewall জিজ্ঞেস করলে **Private networks → Allow** দিন।
-3. **Daily Entry**: input man প্রতিদিনের qty লেখেন। **Dashboard, Season Data, Excel Update, Settings**: Manager password লাগে।
+3. সব অংশে password লাগে। **Daily Entry**-তে login করলে শুধু entry করা যায়; **Dashboard, Season Data, Excel Update, Settings** খুলতে Manager password লাগে। **Settings → Password** থেকে দুটি আলাদা করা যায়।
 4. সব data `.exe`-র পাশের `SparrowData` folder-এ থাকে। App update করতে শুধু `.exe` বদলান, folder-টি রাখুন।
 
 Manager password ভুলে গেলে, main PC-তে: `SparrowProduction.exe -set-password NEWPASSWORD`

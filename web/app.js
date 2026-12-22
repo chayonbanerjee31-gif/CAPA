@@ -34,7 +34,7 @@
     if (busy) return; busy = true;
     try { await flush(); const r = S.role; if (await pull()) { if (r !== S.role) render(); else refresh(); } setSync(); } catch (e) { e.code === 0 ? setSync('off') : toast(say(e), 1); } finally { busy = false; }
   }
-  const setSync = st => { const el = $('#sync'); if (!el) return; st ||= S.queue.length ? 'busy' : ''; el.className = st; el.textContent = st === 'off' ? `⚠ সংযোগ নেই${S.queue.length ? ` – ${S.queue.length}টি entry অপেক্ষায়` : ''}` : st === 'busy' ? 'Saving…' : Api.offline ? '✓ এই PC-তে saved' : '✓ Saved'; };
+  const setSync = st => { const el = $('#sync'); if (!el) return; st ||= S.queue.length ? 'busy' : ''; el.className = st; if (Api.temporary) { el.className = 'off'; el.textContent = '⚠ Preview: data save থাকবে না'; return; } el.textContent = st === 'off' ? `⚠ সংযোগ নেই${S.queue.length ? ` – ${S.queue.length}টি entry অপেক্ষায়` : ''}` : st === 'busy' ? 'Saving…' : Api.offline ? '✓ এই PC-তে saved' : '✓ Saved'; };
   const applyLocal = e => { const p = data('prod:' + e.sid); if (!p) return; const m = (p[e.row] ??= {})[e.k] ??= {}; if (e.q) m[e.date] = e.q; else delete m[e.date]; };
   async function flush() {
     while (S.queue.length) {
@@ -53,15 +53,15 @@
     try { await Api.docs({ by: S.by, event, backup, docs: Object.fromEntries(Object.entries(docs).map(([k, d]) => [k, { if: rev(k), data: d }])) }); }
     finally { await pull(true); }
   }
-  const run = async (btn, fn) => { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(say(e), 1); if (e.code === 401) { S.role = 'input'; render(); } } finally { if (btn) btn.disabled = false; } };
+  const run = async (btn, fn) => { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(say(e), 1); if (e.code === 401) { await pull(true).catch(() => {}); render(); } } finally { if (btn) btn.disabled = false; } };
 
   // ---------------------------------------------------------------- shell
   const VIEWS = [['entry', 'Daily Entry'], ['dash', 'Dashboard'], ['season', 'Season Data'], ['import', 'Excel Update'], ['settings', 'Settings']];
   function render() {
     const ss = seasons(), sn = season();
     const logo = sn && sn.logo ? imgTag(sn.logo) : '';
-    $('#top').innerHTML = `<div class="brand">${logo}<span>Sparrow Production</span></div><nav>${VIEWS.map(([k, n]) => `<button data-view="${k}"${S.view === k ? ' aria-current="page"' : ''}>${n}${k !== 'entry' && !isMgr() ? ' 🔒' : ''}</button>`).join('')}</nav>
-      <div class="end"><span id="sync"></span>${ss.length ? `<select id="sid" aria-label="Season">${ss.map(s => `<option value="${esc(s.sid)}"${s.sid === S.sid ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}${isMgr() ? '<button id="logout">Logout</button>' : ''}</div>`;
+    $('#top').innerHTML = `<div class="brand">${logo}<span>Sparrow Production</span></div><nav>${VIEWS.map(([k, n]) => `<button data-view="${k}"${S.view === k ? ' aria-current="page"' : ''}>${n}${S.role === '' || (k !== 'entry' && !isMgr()) ? ' 🔒' : ''}</button>`).join('')}</nav>
+      <div class="end"><span id="sync"></span>${ss.length ? `<select id="sid" aria-label="Season">${ss.map(s => `<option value="${esc(s.sid)}"${s.sid === S.sid ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}${isMgr() || (S.role && S.inputLocked) ? '<button id="logout">Logout</button>' : ''}</div>`;
     setSync(); const m = $('#main');
     if (S.role === '' || (S.view !== 'entry' && !isMgr())) { m.innerHTML = loginView(); $('#pw').focus(); return; }
     if (!sn && !['import', 'settings'].includes(S.view)) { m.innerHTML = `<div class="card"><h1>এখনও কোনো season নেই</h1><p>প্রথমে Manager login করে <b>Excel Update</b> থেকে production ফাইলটি দিন।</p><p style="margin-top:12px"><button class="pri" data-view="import">Excel দিন</button></p></div>`; return; }
@@ -72,7 +72,7 @@
     else if (S.view === 'dash' && isMgr() && !$('#main :focus')) render();
     else if (S.view === 'entry') render();
   }
-  const loginView = () => `<form class="card login" id="login"><h1>${S.role === '' ? 'Login' : esc((VIEWS.find(v => v[0] === S.view) || [])[1])}</h1><p class="mut">${S.role === '' ? 'Data entry-র জন্যও password লাগবে।' : 'এই অংশটি শুধু Manager-এর জন্য।'}</p><label class="fld">Password<input id="pw" type="password" autocomplete="current-password" required></label><button class="pri">Login</button></form>`;
+  const loginView = () => `<form class="card login" id="login"><h1>${esc((VIEWS.find(v => v[0] === S.view) || [])[1])}</h1><p class="mut">${S.view === 'entry' ? 'খুলতে password দিন।' : 'এই অংশটি শুধু Manager-এর জন্য, password দিন।'}</p><label class="fld">Password<input id="pw" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required></label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="showpw" style="width:auto;min-height:0">Password দেখাও</label><p id="pwmsg" class="tag bad" role="alert" hidden></p><button class="pri">Login</button></form>`;
 
   // ---------------------------------------------------------------- daily entry
   let entrySeason = null, rowsIx = new Map();
@@ -255,7 +255,7 @@
   async function settingsView(m) {
     const s = settings(), D = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     m.innerHTML = `<form class="card" id="fset" style="display:grid;gap:14px"><h1>Dashboard Settings</h1><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:end">${SET.map(([k, l]) => `<label class="fld">${l}<input name="${k}" type="number" step="any" min="0" required value="${PC.has(k) ? +(s[k] * 100).toFixed(4) : s[k]}"></label>`).join('')}</div><div class="bar"><span>সাপ্তাহিক ছুটি:</span>${D.map((d, i) => `<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" name="wk${i}" style="min-height:0"${s.weekend[i] === '1' ? ' checked' : ''}>${d}</label>`).join('')}</div><div><button class="pri">Save settings</button></div></form>
-      <div class="two"><form class="card" id="fpw" style="display:grid;gap:12px;align-content:start"><h2>Password</h2><label class="fld">কার password<select name="role"><option value="manager">Manager (Dashboard, Season, Excel)</option>${Api.offline ? '' : `<option value="input">Data entry (${S.inputLocked ? 'এখন চালু' : 'এখন password ছাড়া খোলা'})</option>`}</select></label><label class="fld">বর্তমান Manager password<input name="current" type="password" autocomplete="current-password" required></label><label class="fld">নতুন password <input name="password" type="password" autocomplete="new-password"></label><p class="mut small">Manager: কমপক্ষে ৬ অক্ষর। Data entry: কমপক্ষে ৪ অক্ষর, ফাঁকা রাখলে password ছাড়াই খুলবে।</p><button class="pri">বদলান</button></form>
+      <div class="two"><form class="card" id="fpw" style="display:grid;gap:12px;align-content:start"><h2>Password</h2><label class="fld">কার password<select name="role"><option value="manager">Manager (Dashboard, Season, Excel)</option>${`<option value="input">Data entry (${S.inputLocked ? 'এখন চালু' : 'এখন password ছাড়া খোলা'})</option>`}</select></label><label class="fld">বর্তমান Manager password<input name="current" type="password" autocomplete="current-password" required></label><label class="fld">নতুন password <input name="password" type="password" autocomplete="new-password"></label><p class="mut small">Manager: কমপক্ষে ৬ অক্ষর। Data entry: কমপক্ষে ৪ অক্ষর, ফাঁকা রাখলে password ছাড়াই খুলবে।</p><button class="pri">বদলান</button></form>
       <section class="card" style="display:grid;gap:12px;align-content:start"><h2>Backup</h2><p class="mut">${Api.offline ? 'Data শুধু এই browser-এ আছে। নিয়মিত backup download করে রাখুন।' : 'প্রতিদিন এবং প্রতিটি Excel update-এর আগে নিজে নিজে backup হয়।'}</p><div class="bar"><button id="bdown" class="pri">এখনকার backup download</button><button id="bup">Backup ফাইল থেকে ফেরত আনুন</button></div><div id="blist" class="scroll" style="max-height:230px;overflow:auto"></div></section></div>
       <section class="card"><h2>পরিবর্তনের হিসাব (Change log)</h2><p class="mut small">লাল = ${s.sewLockDays} দিনের বেশি পুরনো তারিখের data পরে বদলানো হয়েছে</p><div id="log" class="scroll" style="max-height:480px;overflow:auto;margin-top:8px"></div></section>`;
     try {
@@ -302,6 +302,7 @@
     if (t.closest('.ent')) return setEntry(t);
     if (dlg.contains(t) && edit) return editField(t);
     switch (t.id) {
+      case 'showpw': $('#pw').type = t.checked ? 'text' : 'password'; return;
       case 'sid': S.sid = t.value; mem.set('sid', S.sid); S.line = ''; S.asOf = ''; render(); return;
       case 'date': if (t.value && t.value <= S.today) S.date = t.value; render(); return;
       case 'by': S.by = t.value.trim(); mem.set('by', S.by); return;
@@ -325,9 +326,9 @@
   });
   document.addEventListener('submit', ev => {
     ev.preventDefault(); const f = ev.target, b = $('button.pri', f);
-    if (f.id === 'login') run(b, async () => { await Api.login($('#pw').value); await pull(true); if (!isMgr()) S.view = 'entry'; render(); });
+    if (f.id === 'login') run(b, async () => { const msg = $('#pwmsg'); msg.hidden = true; try { await Api.login($('#pw').value.trim(), S.view === 'entry' ? 'input' : ''); } catch (e) { msg.textContent = e.code === 403 ? 'Password ঠিক নয়। ছোট/বড় হাতের অক্ষর (Caps Lock) দেখুন, keyboard English-এ আছে কিনা দেখুন।' : say(e); msg.hidden = false; return; } await pull(true); if (!isMgr()) S.view = 'entry'; render(); });
     if (f.id === 'fset') run(b, async () => { const s = { ...(data('settings') || {}), weekend: [0, 1, 2, 3, 4, 5, 6].map(i => f['wk' + i].checked ? '1' : '0').join('') }; for (const [k] of SET) { const v = +f[k].value; if (!(v >= 0)) throw new Error('সংখ্যা ঠিক করুন'); s[k] = PC.has(k) ? v / 100 : v; } if (!s.sewHour || !s.workHours || !Number.isInteger(s.sewLockDays)) throw new Error('Capacity ০ হবে না, দিন পূর্ণ সংখ্যা হবে।'); if (s.weekend === '1111111') throw new Error('সব দিন ছুটি হতে পারে না।'); await putDocs({ settings: s }, 'Changed dashboard settings'); render(); toast('Settings save হয়েছে'); });
-    if (f.id === 'fpw') run(b, async () => { try { await Api.password({ role: f.role.value, current: f.current.value, password: f.password.value }); } catch (e) { throw e.code === 400 ? new Error('নতুন password ছোট হয়ে গেছে।') : e; } await pull(); render(); toast('Password বদলানো হয়েছে'); });
+    if (f.id === 'fpw') run(b, async () => { try { await Api.password({ role: f.role.value, current: f.current.value.trim(), password: f.password.value.trim() }); } catch (e) { throw e.code === 400 ? new Error('নতুন password ছোট হয়ে গেছে।') : e; } await pull(); render(); toast('Password বদলানো হয়েছে'); });
   });
   dlg.addEventListener('close', () => { edit = null; });
   const stop = e => { if ($('#drop')) { e.preventDefault(); $('#drop').classList.toggle('on', e.type === 'dragover'); } };
