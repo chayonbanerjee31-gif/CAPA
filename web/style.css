@@ -1,5 +1,6 @@
 :root{color-scheme:light;--bg:#e9edf0;--card:#fff;--ink:#16202a;--mut:#566470;--line:#d5dce1;--nav:#14232f;--acc:#0b63c4;--red:#c22b2c;--redbg:#fdeaea;--amb:#8a5a00;--ambbg:#fff3d6;--grn:#0a6b22;--grnbg:#e4f5e7;
 --cut:#257de0;--sew:#f47230;--wash:#00b894;--fin:#f2a600;--pack:#ee7fac}
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Nirmala UI",Roboto,"Noto Sans Bengali",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 h1,h2,h3,p{margin:0}h1{font-size:22px;line-height:1.2}h2{font-size:17px;line-height:1.3}h3{font-size:15px}
